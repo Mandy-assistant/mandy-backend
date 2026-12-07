@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.db.session import get_db
+from app.features.auth.router import authRouter
 
 import logging
 
@@ -32,3 +33,5 @@ def health_check(db: Session = Depends(get_db)):
             "status": "unhealthy",
             "services": {"api": "healthy", "database": "disconnected"},
         }
+    
+app.include_router(authRouter, prefix="/api/v1")
