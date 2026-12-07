@@ -1,7 +1,7 @@
+from app.core.http_token import decode_access_token
 from fastapi import Cookie, HTTPException, status
 
 from app.db.session import get_db
-from app.core.security import decode_access_token
 from jwt.exceptions import InvalidTokenError
 
 __all__ = ["get_db", "get_current_user"]
