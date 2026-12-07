@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -28,6 +28,7 @@ async def send_otp_endpoint(
 @authRouter.post("/verify-otp", response_model=VerifyOTPResponse)
 def verify_otp_endpoint(
     payload: VerifyOTPRequest,
+    response: Response,
     db: Session = Depends(get_db)
 ) -> VerifyOTPResponse:
-    return verify_otp_service(db, payload.otp)
+    return verify_otp_service(db, payload.otp, response)

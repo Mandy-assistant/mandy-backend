@@ -1,7 +1,8 @@
 import logging
 
+from app.core.http_token import create_access_token
 from app.features.auth.models import OTP
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.otp import generate_otp, hash_otp, verify_otp_hash
@@ -19,7 +20,8 @@ async def send_otp(db: Session) -> SendOTPResponse:
 
     try:
         otp = OTP(
-            otp_hash=hash_otp(generated_otp), expires_at=datetime.now(timezone.utc) + timedelta(minutes=5)
+            otp_hash=hash_otp(generated_otp),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         )
 
         db.add(otp)
@@ -45,7 +47,7 @@ async def send_otp(db: Session) -> SendOTPResponse:
         )
 
 
-def verify_otp(db: Session, otp_code: str) -> VerifyOTPResponse:
+def verify_otp(db: Session, otp_code: str, response: Response) -> VerifyOTPResponse:
     try:
         otp_record = (
             db.query(OTP)
@@ -65,6 +67,16 @@ def verify_otp(db: Session, otp_code: str) -> VerifyOTPResponse:
 
         otp_record.is_used = True
         db.commit()
+
+        response.set_cookie(
+            key="access_token",
+            value=create_access_token(email=settings.ADMIN_EMAIL),
+            httponly=True,
+            secure=settings.COOKIE_SECURE,
+            samesite="lax",
+            max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            path="/",
+        )
 
         return VerifyOTPResponse(message="OTP verified successfully")
 
