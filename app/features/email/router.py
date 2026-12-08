@@ -35,7 +35,7 @@ def connect_gmail(
     Starts Google OAuth authorization.
     """
 
-    authorization_url, state = get_google_authorization_url()
+    authorization_url, state, code_verifier = get_google_authorization_url()
 
     response = RedirectResponse(url=authorization_url)
 
@@ -46,11 +46,20 @@ def connect_gmail(
         secure=settings.COOKIE_SECURE,
         samesite="lax",
         max_age=600,
-        path="/api/v1/email",
+        path="/api/v1",
+    )
+
+    response.set_cookie(
+        key="gmail_code_verifier",
+        value=code_verifier,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        max_age=600,
+        path="/api/v1",
     )
 
     return response
-
 
 
 @emailRouter.get("/callback")
@@ -59,6 +68,7 @@ def gmail_callback(
     state: str | None = None,
     error: str | None = None,
     gmail_oauth_state: str | None = Cookie(default=None),
+    gmail_code_verifier: str | None = Cookie(default=None),
     current_user: str = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -72,7 +82,12 @@ def gmail_callback(
             detail="Google authorization was cancelled or denied",
         )
 
-    if not code or not state or not gmail_oauth_state:
+    if (
+        not code
+        or not state
+        or not gmail_oauth_state
+        or not gmail_code_verifier
+    ):
         raise HTTPException(
             status_code=400,
             detail="Missing OAuth authorization details",
@@ -84,7 +99,11 @@ def gmail_callback(
             detail="Invalid OAuth state",
         )
 
-    credentials = exchange_authorization_code(code, state)
+    credentials = exchange_authorization_code(
+        code=code,
+        state=state,
+        code_verifier=gmail_code_verifier,
+    )
 
     gmail_email = get_gmail_account_email(credentials)
 

@@ -10,7 +10,10 @@ GMAIL_SCOPES = [
 ]
 
 
-def create_oauth_flow(state: str | None = None) -> Flow:
+def create_oauth_flow(
+    state: str | None = None,
+    code_verifier: str | None = None,
+) -> Flow:
     """
     Creates a Google OAuth flow.
     """
@@ -39,14 +42,16 @@ def create_oauth_flow(state: str | None = None) -> Flow:
         scopes=GMAIL_SCOPES,
         state=state,
         redirect_uri=settings.GOOGLE_REDIRECT_URI,
+        code_verifier=code_verifier,
+        autogenerate_code_verifier=code_verifier is None,
     )
 
     return flow
 
 
-def get_google_authorization_url() -> tuple[str, str]:
+def get_google_authorization_url() -> tuple[str, str, str]:
     """
-    Generates Google's authorization URL and CSRF state.
+    Generates Google's authorization URL, state and PKCE verifier.
     """
 
     flow = create_oauth_flow()
@@ -57,15 +62,22 @@ def get_google_authorization_url() -> tuple[str, str]:
         prompt="consent",
     )
 
-    return authorization_url, state
+    return authorization_url, state, flow.code_verifier
 
 
-def exchange_authorization_code(code: str, state: str):
+def exchange_authorization_code(
+    code: str,
+    state: str,
+    code_verifier: str,
+):
     """
     Exchanges Google's authorization code for credentials.
     """
 
-    flow = create_oauth_flow(state=state)
+    flow = create_oauth_flow(
+        state=state,
+        code_verifier=code_verifier,
+    )
 
     flow.fetch_token(code=code)
 
