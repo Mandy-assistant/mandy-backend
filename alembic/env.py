@@ -8,6 +8,7 @@ from app.db.base import Base
 from app.core.config import settings
 from app.features.auth.models import OTP
 from app.features.email.models import GmailConnection
+from app.features.news.models import NewsArticleRecord, NewsCollectionRun, SavedArticle
 
 config = context.config
 
