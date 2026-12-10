@@ -9,6 +9,8 @@ from app.core.config import settings
 from app.features.auth.models import OTP
 from app.features.email.models import GmailConnection
 from app.features.news.models import NewsArticleRecord, NewsCollectionRun, SavedArticle
+from app.features.mail.models import JobEmail
+from app.features.push.models import NotificationPreference, PushSubscription
 
 config = context.config
 

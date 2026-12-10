@@ -4,7 +4,9 @@ from sqlalchemy import text
 from app.db.session import get_db
 from app.features.auth.router import authRouter
 from app.features.email.router import emailRouter
+from app.features.mail.router import mailRouter
 from app.features.news.router import newsRouter
+from app.features.push.router import pushRouter
 
 import logging
 
@@ -39,3 +41,5 @@ def health_check(db: Session = Depends(get_db)):
 app.include_router(authRouter, prefix="/api/v1")
 app.include_router(emailRouter, prefix="/api/v1")
 app.include_router(newsRouter, prefix="/api/v1")
+app.include_router(mailRouter, prefix="/api/v1")
+app.include_router(pushRouter, prefix="/api/v1")

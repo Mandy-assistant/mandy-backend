@@ -20,7 +20,8 @@ dependencies = [
     "google-api-python-client (>=2.203.0,<3.0.0)",
     "httpx (>=0.29.0,<0.30.0)",
     "cryptography (>=51.0.1,<52.0.0)",
-    "feedparser (>=6.0,<7.0)"
+    "feedparser (>=6.0,<7.0)",
+    "pywebpush (>=2,<3)"
 ]
 
 

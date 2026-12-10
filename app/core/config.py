@@ -23,6 +23,24 @@ class Settings:
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
     GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
     GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
+    # Where the Gmail OAuth callback sends the browser back to.
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3001").rstrip("/")
+
+    # --- Job mail (Gmail sync) ---------------------------------------------
+    # First sync (or an expired history checkpoint) looks back this many days.
+    MAIL_BACKFILL_DAYS = int(os.getenv("MAIL_BACKFILL_DAYS", "14"))
+    # Upper bound of messages fetched per sync, so one run stays bounded.
+    MAIL_SYNC_MAX_MESSAGES = int(os.getenv("MAIL_SYNC_MAX_MESSAGES", "300"))
+    # A sync marker older than this is considered crashed and may be taken over.
+    MAIL_SYNC_STALE_MINUTES = int(os.getenv("MAIL_SYNC_STALE_MINUTES", "15"))
+    # Minimum seconds between manual "Sync now" requests.
+    MAIL_SYNC_COOLDOWN_SECONDS = int(os.getenv("MAIL_SYNC_COOLDOWN_SECONDS", "30"))
+
+    # --- Web Push (VAPID). Generate with scripts/generate_vapid_keys.py ----------
+    VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "")
+    VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "")
+    # Contact for push services, must be a mailto: address (e.g. mailto:you@example.com).
+    VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "")
     # --- News providers ---------------------------------------------------
     NEWS_ENABLED_SOURCES = _csv(
         os.getenv("NEWS_ENABLED_SOURCES", "hackernews,devto,reddit,rss")

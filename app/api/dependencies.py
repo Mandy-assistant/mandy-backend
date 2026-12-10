@@ -46,3 +46,9 @@ def require_admin(current_user: str = Depends(get_current_user)) -> str:
         )
 
     return current_user
+
+
+def get_current_email(current_user: str = Depends(get_current_user)) -> str:
+    """The signed-in email, lowercased: the key for per-user rows (job mail, push)."""
+
+    return current_user.strip().lower()

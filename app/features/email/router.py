@@ -1,7 +1,10 @@
 
+import logging
 import secrets
+from collections.abc import Callable
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Cookie, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Cookie
 from sqlalchemy.orm import Session
 from fastapi.responses import RedirectResponse
 
@@ -19,6 +22,12 @@ from app.features.email.service import (
     save_gmail_connection,
     get_gmail_refresh_token,
 )
+from app.features.mail import repository as mail_repository
+from app.features.mail import service as mail_service
+from app.features.mail.constants import CONNECTION_ACTIVE
+from app.features.mail.router import get_mail_session_factory
+
+logger = logging.getLogger(__name__)
 
 
 emailRouter = APIRouter(
@@ -62,8 +71,19 @@ def connect_gmail(
     return response
 
 
+def _back_to_app(result: str, reason: str | None = None) -> RedirectResponse:
+    """Send the browser back to the frontend's job-mail page, and drop the OAuth cookies."""
+
+    query = {"gmail": result, **({"reason": reason} if reason else {})}
+    response = RedirectResponse(url=f"{settings.FRONTEND_URL}/mail?{urlencode(query)}", status_code=302)
+    for cookie in ("gmail_oauth_state", "gmail_code_verifier"):
+        response.delete_cookie(cookie, path="/api/v1")
+    return response
+
+
 @emailRouter.get("/callback")
 def gmail_callback(
+    background_tasks: BackgroundTasks,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -71,53 +91,38 @@ def gmail_callback(
     gmail_code_verifier: str | None = Cookie(default=None),
     current_user: str = Depends(get_current_user),
     db: Session = Depends(get_db),
+    session_factory: Callable[[], Session] = Depends(get_mail_session_factory),
 ):
     """
-    Handles Google's OAuth callback and saves Gmail credentials.
+    Handles Google's OAuth callback, saves Gmail credentials, starts the first
+    job-mail sync and redirects to the frontend (/mail?gmail=connected|error).
     """
 
     if error:
-        raise HTTPException(
-            status_code=400,
-            detail="Google authorization was cancelled or denied",
-        )
+        return _back_to_app("error", "denied")
 
-    if (
-        not code
-        or not state
-        or not gmail_oauth_state
-        or not gmail_code_verifier
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Missing OAuth authorization details",
-        )
+    if not code or not state or not gmail_oauth_state or not gmail_code_verifier:
+        return _back_to_app("error", "invalid_state")
 
     if not secrets.compare_digest(state, gmail_oauth_state):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid OAuth state",
+        return _back_to_app("error", "invalid_state")
+
+    try:
+        credentials = exchange_authorization_code(
+            code=code,
+            state=state,
+            code_verifier=gmail_code_verifier,
         )
-
-    credentials = exchange_authorization_code(
-        code=code,
-        state=state,
-        code_verifier=gmail_code_verifier,
-    )
-
-    gmail_email = get_gmail_account_email(credentials)
+        gmail_email = get_gmail_account_email(credentials)
+    except Exception:
+        logger.exception("Gmail OAuth exchange failed")
+        return _back_to_app("error", "failed")
 
     if gmail_email.lower() != current_user.lower():
-        raise HTTPException(
-            status_code=403,
-            detail="Please connect the Gmail account used to log in",
-        )
+        return _back_to_app("error", "wrong_account")
 
     if settings.ADMIN_EMAIL and gmail_email.lower() != settings.ADMIN_EMAIL.lower():
-        raise HTTPException(
-            status_code=403,
-            detail="This Gmail account is not authorized",
-        )
+        return _back_to_app("error", "wrong_account")
 
     refresh_token = credentials.refresh_token
 
@@ -127,16 +132,15 @@ def gmail_callback(
             email=gmail_email,
             refresh_token=refresh_token,
         )
-    else:
-        existing_token = get_gmail_refresh_token(db, gmail_email)
+    elif not get_gmail_refresh_token(db, gmail_email):
+        return _back_to_app("error", "no_refresh_token")
 
-        if not existing_token:
-            raise HTTPException(
-                status_code=400,
-                detail="Google did not provide a refresh token. Please reconnect with consent.",
-            )
+    # A fresh connect clears a previous "reconnect" state, then backfills recent job mail.
+    connection = mail_repository.get_connection(db, gmail_email)
+    if connection is not None:
+        connection.status = CONNECTION_ACTIVE
+        connection.last_error = None
+        db.commit()
+        background_tasks.add_task(mail_service.sync_in_background, session_factory, gmail_email.lower())
 
-    return {
-        "message": "Gmail connected successfully",
-        "email": gmail_email,
-    }
+    return _back_to_app("connected")
